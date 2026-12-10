@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Practice platform | Halal Trading Cup</title>
+<meta name="robots" content="noindex">
+<style>
+  :root{--bg:#04140f;--card:#0a2119;--gold:#e3b653;--txt:#eef4f0;--mut:#9fb5aa;--bad:#ff8a80}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+  main{max-width:720px;margin:0 auto;padding:24px 20px 60px} h1,h2{margin:.2em 0} h2{color:var(--gold);font-size:1.2rem;margin-top:1.6em}
+  a{color:var(--gold)} .card{background:var(--card);border-radius:12px;padding:16px;margin:12px 0}
+  input,select,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #2a4a3c;background:#06180f;color:var(--txt);margin:4px 4px 4px 0}
+  button{background:var(--gold);color:#04140f;font-weight:700;border:0;cursor:pointer} button:disabled{opacity:.5}
+  table{width:100%;border-collapse:collapse} td,th{text-align:left;padding:6px 4px;border-bottom:1px solid #16352a} .mut{color:var(--mut)} .err{color:var(--bad)} [hidden]{display:none!important}
+</style></head><body><main>
+<p><a href="index.html">← Halal Trading Cup</a></p>
+<h1>Practice platform</h1>
+<p class="mut">Practice accounts only. No real money is traded. Your display name and results are shown publicly.</p>
+
+<h2>Leaderboard</h2>
+<div class="card"><table><thead><tr><th>#</th><th>Trader</th><th>Return</th><th>Trades</th></tr></thead><tbody id="lb"></tbody></table>
+<p class="mut" id="lbnote"></p></div>
+
+<section id="login" hidden>
+  <h2>Sign in</h2><div class="card">
+  <p>Enter your email and we will send you a sign-in link. No password needed.</p>
+  <input id="email" type="email" placeholder="you@example.com" autocomplete="email"><button id="send">Email me a link</button>
+  <p id="loginmsg" class="mut"></p></div>
+</section>
+
+<section id="join" hidden>
+  <h2>Join the Cup</h2><div class="card">
+  <p>Pick a display name (3-24 letters, numbers, spaces, . _ -). It appears on the public leaderboard.</p>
+  <input id="dname" maxlength="24" placeholder="Display name">
+  <p><label><input type="checkbox" id="consent"> I agree my display name and trading results are shown publicly. See the <a href="privacy.html">privacy page</a>.</label></p>
+  <button id="joinbtn">Join</button><p id="joinmsg" class="err"></p></div>
+</section>
+
+<section id="trade" hidden>
+  <h2>Your account</h2><div class="card"><div>Cash: <b id="cash"></b> · Total value: <b id="eq"></b></div>
+  <table><thead><tr><th>Stock</th><th>Shares</th><th>Price</th></tr></thead><tbody id="pos"></tbody></table></div>
+  <h2>Place an order</h2><div class="card">
+  <select id="sym"></select><select id="side"><option value="buy">Buy</option><option value="sell">Sell</option></select>
+  <input id="qty" type="number" min="1" step="1" value="1" style="width:90px"><button id="go">Submit</button>
+  <p id="tmsg"></p><p class="mut">Orders fill at the latest live market price. No leverage, no short selling, max <span id="maxpos">25</span>% of your value in one stock.</p></div>
+  <p><button id="out">Sign out</button></p>
+</section>
+
+<script src="supabase.js"></script>
+<script>
+// Fill these two after creating the Supabase project (both are public by design; never put a secret key here).
+const SUPABASE_URL = 'https://dcnbikkzzspnucbnebib.supabase.co', SUPABASE_ANON_KEY = 'sb_publishable_Cum6uYcGkenkh5F46QDTCg_lmFWs9Dq';
+const $ = id => document.getElementById(id);
+const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+function row(tbody, cells) { const tr = document.createElement('tr'); cells.forEach(c => { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }); tbody.appendChild(tr); }
+
+async function leaderboard() {
+  const { data, error } = await sb.rpc('get_leaderboard');
+  $('lb').replaceChildren();
+  if (error) { $('lbnote').textContent = 'Leaderboard unavailable right now.'; return; }
+  data.forEach(r => row($('lb'), [r.rank, r.display_name, r.return_pct + '%', r.trades]));
+  $('lbnote').textContent = data.length ? 'Updates automatically. Ranked traders must meet the minimum trades and drawdown rules.' : 'No ranked traders yet.';
+}
+
+async function account(user) {
+  const { data: p } = await sb.from('profiles').select('cash').eq('user_id', user.id).maybeSingle();
+  $('login').hidden = true; $('join').hidden = !!p; $('trade').hidden = !p;
+  if (!p) return;
+  const [{ data: pos }, { data: q }, { data: syms }, { data: cfg }] = await Promise.all([
+    sb.from('positions').select('symbol,qty'), sb.from('quotes').select('symbol,price'),
+    sb.from('allowed_symbols').select('symbol').order('symbol'), sb.from('config').select('*')]);
+  const price = Object.fromEntries((q || []).map(x => [x.symbol, Number(x.price)]));
+  let eq = Number(p.cash); $('pos').replaceChildren();
+  (pos || []).forEach(x => { eq += x.qty * (price[x.symbol] || 0); row($('pos'), [x.symbol, x.qty, money(price[x.symbol] || 0)]); });
+  $('cash').textContent = money(p.cash); $('eq').textContent = money(eq);
+  $('sym').replaceChildren(...(syms || []).map(s => new Option(s.symbol, s.symbol)));
+  const mp = (cfg || []).find(c => c.key === 'max_position_pct'); if (mp) $('maxpos').textContent = mp.value;
+}
+
+async function refresh() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) await account(session.user); else { $('login').hidden = false; $('join').hidden = true; $('trade').hidden = true; }
+}
+
+$('send').onclick = async () => {
+  $('loginmsg').textContent = 'Sending...';
+  const { error } = await sb.auth.signInWithOtp({ email: $('email').value.trim(), options: { emailRedirectTo: location.origin + location.pathname } });
+  $('loginmsg').textContent = error ? 'Could not send: ' + error.message : 'Check your email for the sign-in link.';
+};
+$('joinbtn').onclick = async () => {
+  if (!$('consent').checked) { $('joinmsg').textContent = 'Please tick the box to agree.'; return; }
+  const { error } = await sb.rpc('join_cup', { p_name: $('dname').value });
+  $('joinmsg').textContent = error ? (/duplicate|unique/.test(error.message) ? 'That name is taken.' : 'Could not join: ' + error.message) : '';
+  if (!error) refresh();
+};
+$('go').onclick = async () => {
+  $('go').disabled = true; $('tmsg').className = ''; $('tmsg').textContent = 'Sending order...';
+  const { data, error } = await sb.functions.invoke('trade', { body: { symbol: $('sym').value, side: $('side').value, qty: parseInt($('qty').value, 10) } });
+  let msg = error ? 'Order failed.' : 'Filled at ' + money(data.price);
+  if (error && error.context && error.context.json) { try { msg = (await error.context.json()).error || msg; } catch (e) {} }
+  $('tmsg').className = error ? 'err' : ''; $('tmsg').textContent = msg;
+  $('go').disabled = false; refresh(); leaderboard();
+};
+$('out').onclick = async () => { await sb.auth.signOut(); refresh(); };
+
+leaderboard(); refresh(); setInterval(leaderboard, 60000);
+sb.auth.onAuthStateChange(() => refresh());
+</script></main></body></html>
