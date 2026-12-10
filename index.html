@@ -229,7 +229,7 @@
       <div><label for="name">First name</label><input id="name" name="FIRSTNAME" type="text" maxlength="200" autocomplete="given-name" required></div>
       <div><label for="email">Email</label><input id="email" name="EMAIL" type="email" autocomplete="email" required></div>
       <div class="consent"><input id="ok" name="consent" type="checkbox" value="yes" required><label for="ok">Email me about the Halal Trading Cup. I can unsubscribe at any time.</label></div>
-      <div class="g-recaptcha" data-sitekey="6Lee5EMuAAAAAHNHuBGrkPFeRi_9jxKhrh5juaI9"></div>
+      <div id="cap" hidden><div class="g-recaptcha" data-sitekey="6Lee5EMuAAAAAHNHuBGrkPFeRi_9jxKhrh5juaI9"></div></div>
       <button class="btn" type="submit">Reserve my place in line</button>
       <input type="text" name="email_address_check" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
       <input type="hidden" name="locale" value="en">
@@ -312,6 +312,9 @@
     hero.style.setProperty('--mx', (e.clientX - b.left) + 'px');
     hero.style.setProperty('--my', (e.clientY - b.top) + 'px');
   });
+
+  // The CAPTCHA stays hidden until the visitor ticks the consent box.
+  document.getElementById('ok').addEventListener('change', function () { document.getElementById('cap').hidden = !this.checked; });
 
   // Success is shown only when Brevo confirms it, so a failed sign-up is never reported as saved.
   document.getElementById('wl').addEventListener('submit', function (e) {
