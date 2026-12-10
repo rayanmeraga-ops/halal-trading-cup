@@ -229,6 +229,7 @@
       <div><label for="name">First name</label><input id="name" name="FIRSTNAME" type="text" maxlength="200" autocomplete="given-name" required></div>
       <div><label for="email">Email</label><input id="email" name="EMAIL" type="email" autocomplete="email" required></div>
       <div class="consent"><input id="ok" name="consent" type="checkbox" value="yes" required><label for="ok">Email me about the Halal Trading Cup. I can unsubscribe at any time.</label></div>
+      <div class="g-recaptcha" data-sitekey="6Lee5EMuAAAAAHNHuBGrkPFeRi_9jxKhrh5juaI9"></div>
       <button class="btn" type="submit">Reserve my place in line</button>
       <input type="text" name="email_address_check" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
       <input type="hidden" name="locale" value="en">
@@ -316,6 +317,7 @@
   document.getElementById('wl').addEventListener('submit', function (e) {
     e.preventDefault();
     var f = this, m = document.getElementById('msg'), btn = f.querySelector('button');
+    if (!window.grecaptcha || !grecaptcha.getResponse()) { m.textContent = 'Please tick "I’m not a robot" first.'; return; }
     btn.disabled = true; m.textContent = 'Sending…';
     fetch(f.action + '?isAjax=1', { method: 'POST', body: new FormData(f) })
       .then(function (r) { return r.json(); })
@@ -324,8 +326,9 @@
         f.reset(); m.textContent = "Almost done: check your email (and spam folder) and click the link to confirm your place.";
       })
       .catch(function () { m.textContent = 'That did not go through. Check your email address and try again.'; })
-      .then(function () { btn.disabled = false; });
+      .then(function () { btn.disabled = false; grecaptcha.reset(); });
   });
 </script>
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
 </body>
 </html>
